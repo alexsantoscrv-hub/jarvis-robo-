@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis leve</title>
+<style>
+body{background:#000;color:#fff;font-family:Arial,sans-serif;text-align:center;margin:0;padding:12px}
+.olho{display:inline-block;width:22vw;max-width:150px;height:15vw;max-height:100px;background:#00e5ff;border-radius:28px;margin:8vh 4vw 2vh}
+#boca{width:34vw;max-width:230px;height:14px;background:#00e5ff;border-radius:20px;margin:5vh auto}
+#msg{font-size:20px;color:#ffe082;min-height:56px;margin:12px}
+button{font-size:21px;padding:14px 16px;margin:5px;border-radius:12px;border:2px solid #00e5ff;background:#111;color:#fff}
+</style></head><body>
+<div><span class="olho" id="e1"></span><span class="olho" id="e2"></span></div>
+<div id="boca"></div><div id="msg">Toque em Falar comigo</div>
+<button onclick="ouvir()">Falar comigo</button>
+<button onclick="falar('Oi, Alex. Eu sou o Jarvis. Como posso ajudar?')">Testar voz</button><br>
+<button onclick="expressao('feliz')">Feliz</button><button onclick="expressao('normal')">Normal</button>
+<button onclick="expressao('sono')">Sono</button><br>
+<button onclick="trocarVoz()">Trocar voz</button>
+<button onclick="trocarTom()">Tom da voz: <span id="tom">Jarvis grave</span></button><br>
+<button onclick="ligarCerebro()">Ligar cérebro</button>
+<script>
+// O endereco do servidorzinho e a chave PUBLICA do Supabase ficam salvos
+// no tablet. A chave do Google NUNCA entra aqui: ela fica so como segredo
+// no servidor. Para a funcao do Alex (Verify JWT legacy ligado), a chave
+// certa e a anon antiga, que comeca com eyJ. A sb_publishable NAO serve
+// aqui, e a secret/service_role NUNCA deve ser colada aqui.
+var SERVIDOR="",CHAVE_PUBLICA="";
+try{SERVIDOR=localStorage.getItem("jarvisServidor")||"";CHAVE_PUBLICA=localStorage.getItem("jarvisChavePublica")||"";}catch(e){}
+var historico=[];
+var boca=document.getElementById('boca'),msg=document.getElementById('msg'),timer=null;
+function expressao(t){
+  var h=t==='sono'?'22px':(t==='feliz'?'70px':'');
+  document.getElementById('e1').style.height=h;document.getElementById('e2').style.height=h;
+  boca.style.height=t==='feliz'?'34px':'14px';
+}
+setInterval(function(){ // piscar leve: so 2 mudancas a cada 4 segundos
+  document.getElementById('e1').style.opacity='0.15';document.getElementById('e2').style.opacity='0.15';
+  setTimeout(function(){document.getElementById('e1').style.opacity='1';document.getElementById('e2').style.opacity='1';},160);
+},4000);
+var vozes=[],vozAtual=null,tomAtual=0;
+var tons=[{nome:'Jarvis grave',pitch:0.75,rate:0.92},{nome:'Normal',pitch:1,rate:1},{nome:'Robo',pitch:0.55,rate:0.88}];
+function carregarVozes(){
+  try{var todas=window.speechSynthesis.getVoices()||[];}catch(e){return;}
+  vozes=todas.filter(function(v){return (v.lang||'').toLowerCase().indexOf('pt')===0;});
+  if(!vozes.length)vozes=todas;
+  var salva=null;try{salva=localStorage.getItem('jarvisVoz');}catch(e){}
+  for(var i=0;i<vozes.length;i++){if(vozes[i].name===salva){vozAtual=vozes[i];break;}}
+  if(!vozAtual&&vozes.length)vozAtual=vozes[0];
+}
+if(window.speechSynthesis){carregarVozes();window.speechSynthesis.onvoiceschanged=carregarVozes;}
+function trocarVoz(){
+  carregarVozes();
+  if(!vozes.length){msg.innerHTML='Este aparelho so tem a voz padrao. Use o botao Tom da voz.';return;}
+  var i=vozes.indexOf(vozAtual);
+  vozAtual=vozes[(i+1)%vozes.length];
+  try{localStorage.setItem('jarvisVoz',vozAtual.name);}catch(e){}
+  falar('Oi, Alex. Esta e a minha nova voz. Gostou?');
+  msg.innerHTML='Voz: '+vozAtual.name+' ('+(vozes.indexOf(vozAtual)+1)+' de '+vozes.length+'). Toque de novo pra ouvir a proxima.';
+}
+function trocarTom(){
+  tomAtual=(tomAtual+1)%tons.length;
+  document.getElementById('tom').innerHTML=tons[tomAtual].nome;
+  falar('Oi, Alex. Eu sou o Jarvis, neste tom de voz.');
+}
+function falar(texto){
+  msg.innerHTML=texto;expressao('feliz');
+  clearInterval(timer);var aberto=false;
+  timer=setInterval(function(){aberto=!aberto;boca.style.height=aberto?'42px':'12px';},220);
+  try{var u=new SpeechSynthesisUtterance(texto);u.lang='pt-BR';
+    if(vozAtual)u.voice=vozAtual;
+    u.pitch=tons[tomAtual].pitch;u.rate=tons[tomAtual].rate;
+    u.onend=function(){clearInterval(timer);boca.style.height='14px';expressao('normal');};
+    window.speechSynthesis.cancel();window.speechSynthesis.speak(u);
+  }catch(e){clearInterval(timer);}
+}
+function ligarCerebro(){
+  var link=prompt('1 de 2: cole o LINK copiado do Overview da funcao Robo-conversa (com R maiusculo, do jeito que esta la):',SERVIDOR||'');
+  if(link===null)return;
+  link=link.replace(/^\s+|\s+$/g,'');
+  if(link.indexOf('http')!==0){msg.innerHTML='Isso nao parece um link. Nada foi salvo.';return;}
+  var chave=prompt('2 de 2: cole a chave anon antiga do Supabase, a que comeca com eyJ (Settings, API Keys). NAO cole sb_publishable, nem a chave do Google, nem a secret:',CHAVE_PUBLICA||'');
+  if(chave===null)return;
+  chave=chave.replace(/^\s+|\s+$/g,'');
+  if(chave.indexOf('sb_secret')===0){msg.innerHTML='Essa e a chave secreta. Nao salvei. Use a anon que comeca com eyJ.';return;}
+  if(chave.indexOf('sb_publishable')===0){msg.innerHTML='Essa sb_publishable nao serve na sua funcao. Nao salvei. Use a anon antiga, que comeca com eyJ.';return;}
+  if(!chave){msg.innerHTML='Sem a chave publica o servidor recusa. Nada foi salvo.';return;}
+  SERVIDOR=link;CHAVE_PUBLICA=chave;
+  try{localStorage.setItem('jarvisServidor',link);localStorage.setItem('jarvisChavePublica',chave);}catch(e){}
+  falar('Cerebro ligado. Toque em Falar comigo e converse comigo.');
+}
+function responder(t){
+  var s=t.toLowerCase();
+  if(SERVIDOR){msg.innerHTML='Pensando...';
+    var x=new XMLHttpRequest();x.open('POST',SERVIDOR,true);
+    x.setRequestHeader('Content-Type','application/json');
+    // Sem isto o Supabase recusa a chamada (401) antes de chegar no codigo.
+    if(CHAVE_PUBLICA){x.setRequestHeader('apikey',CHAVE_PUBLICA);x.setRequestHeader('Authorization','Bearer '+CHAVE_PUBLICA);}
+    x.onreadystatechange=function(){if(x.readyState===4){
+      if(x.status===401||x.status===403){falar('O servidor recusou. Confere a chave publica no botao Ligar cerebro.');return;}
+      try{var resp=JSON.parse(x.responseText).resposta||'Nao consegui responder agora.';historico.push({papel:'alex',texto:t});historico.push({papel:'robo',texto:resp});if(historico.length>24)historico=historico.slice(-24);falar(resp);}
+      catch(e){falar('O servidor nao respondeu. Tenta de novo.');}}};
+    x.send(JSON.stringify({mensagem:t,historico:historico,modo:'jarvis',tratamento:'Alex'}));return;
+  }
+  if(s.indexOf('hora')>=0){var d=new Date();falar('Agora sao '+d.getHours()+' horas e '+d.getMinutes()+' minutos.');}
+  else if(s.indexOf('piada')>=0){falar('Por que o robo foi ao medico? Porque estava com virus!');}
+  else if(s.indexOf('oi')>=0||s.indexOf('ola')>=0){falar('Oi, Alex. Eu ouvi voce. Toque em Ligar cerebro pra conversarmos de verdade.');}
+  else{falar('Eu ouvi: '+t+'. Ainda estou aprendendo. Ligue meu cerebro pra conversarmos de verdade.');}
+}
+function ouvir(){
+  var R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!R){msg.innerHTML='Este navegador nao ouve. Abra pelo link seguro.';return;}
+  var r=new R();r.lang='pt-BR';
+  r.onresult=function(e){responder(e.results[0][0].transcript);};
+  r.onerror=function(e){msg.innerHTML='Nao consegui ouvir: '+e.error;};
+  msg.innerHTML='Ouvindo... pode falar';r.start();
+}
+</script></body></html>
